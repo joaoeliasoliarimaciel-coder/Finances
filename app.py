@@ -1,9 +1,7 @@
 import base64
-import hashlib
 import io
 import json
 import os
-import secrets
 import textwrap
 import uuid
 import requests
@@ -78,44 +76,10 @@ if "princess_reaction" not in st.session_state:
     st.session_state.princess_reaction = None
 
 # ============================================================================
-# 2. SISTEMA DE LOGIN E USUÁRIOS
+# 2. LOGIN COM GOOGLE (ACESSO RESTRITO A UMA ÚNICA CONTA)
 # ============================================================================
-
-def get_credentials():
-    try:
-        if hasattr(st, "secrets") and "credentials" in st.secrets:
-            creds = dict(st.secrets["credentials"])
-            if creds: return creds
-    except Exception: pass
-    return {"Imiris": "Imiris#2026"}
-
-CREDENTIALS = get_credentials()
-USERS_FILE = os.path.join(os.path.dirname(__file__), "users.json")
-
-def load_users():
-    if os.path.exists(USERS_FILE):
-        try:
-            with open(USERS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception: return {}
-    return {}
-
-def save_users(users):
-    with open(USERS_FILE, "w", encoding="utf-8") as f:
-        json.dump(users, f, ensure_ascii=False, indent=2)
-
-def hash_password(password: str, salt: str = None) -> str:
-    if salt is None: salt = secrets.token_hex(16)
-    derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return f"{salt}${derived.hex()}"
-
-def verify_password(password: str, stored_hash: str) -> bool:
-    try: salt, _ = stored_hash.split("$", 1)
-    except (ValueError, AttributeError): return False
-    return hash_password(password, salt) == stored_hash
-
-def username_taken(username: str, registered_users: dict) -> bool:
-    return username in CREDENTIALS or username in registered_users
+# Só esta conta do Google pode abrir o app. Troque pelo seu e-mail real.
+ALLOWED_GOOGLE_EMAIL = "joaoeliasoliarimaciel@gmail.com"  # <-- TROQUE AQUI PELO SEU E-MAIL DO GOOGLE
 
 def login_css():
     css = textwrap.dedent(f"""\
@@ -123,35 +87,50 @@ def login_css():
     @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Jost:wght@300;400;500;600;700&display=swap');
     html, body, [class*="css"] {{ font-family: 'Jost', sans-serif; }}
     .stApp {{ background-color: {BG_1}; background-image: {BG_PATTERN}; }}
-    .login-wrap {{ max-width: 440px; margin: 7vh auto 1.2rem auto; padding: 2.7rem 2.3rem 1.5rem 2.3rem; background: {PANEL}; border-radius: 26px; box-shadow: 0 22px 50px rgba(92, 35, 56, 0.2); border: 1px solid rgba(198, 161, 91, 0.5); text-align: center; }}
+    .login-wrap {{ max-width: 440px; margin: 7vh auto 1.2rem auto; padding: 2.7rem 2.3rem 1.8rem 2.3rem; background: {PANEL}; border-radius: 26px; box-shadow: 0 22px 50px rgba(92, 35, 56, 0.2); border: 1px solid rgba(198, 161, 91, 0.5); text-align: center; }}
     .login-wrap .icon {{ font-size: 2.7rem; margin-bottom: 0.25rem; }}
     .login-wrap h1 {{ font-family: 'Cormorant Garamond', serif; font-style: italic; color: {ACCENT}; font-size: 2.3rem; font-weight: 600; margin: 0; }}
     .login-wrap p {{ color: {MUTED}; font-size: 0.98rem; font-weight: 500; }}
-    div[data-testid="stForm"] {{ max-width: 400px; margin: 0 auto; border: none !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; }}
-    label, .stTextInput label p {{ color: {ACCENT_2} !important; font-weight: 700 !important; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem !important; }}
-    input {{ background-color: {PANEL_2} !important; color: {TEXT} !important; border-radius: 14px !important; border: 1.5px solid rgba(180, 112, 124, 0.4) !important; padding: 0.7rem 1rem !important; }}
-    input:focus {{ border-color: {GOLD} !important; box-shadow: 0 0 0 3px rgba(198, 161, 91, 0.25) !important; }}
-    .stButton>button, .stFormSubmitButton>button {{ border: 1px solid {ACCENT}; border-radius: 14px; font-weight: 600; letter-spacing: 0.05em; font-size: 0.92rem; background: linear-gradient(135deg, {ACCENT}, {ACCENT_2}); color: #fbeee2 !important; width: 100%; padding: 0.75rem 1.1rem; box-shadow: 0 12px 24px -10px rgba(92, 35, 56, 0.5); }}
+    div.block-container div[data-testid="stButton"] {{ max-width: 400px; margin: 0.8rem auto 0; }}
+    .stButton>button {{ border: 1px solid {ACCENT}; border-radius: 14px; font-weight: 600; letter-spacing: 0.05em; font-size: 0.92rem; background: linear-gradient(135deg, {ACCENT}, {ACCENT_2}); color: #fbeee2 !important; width: 100%; padding: 0.75rem 1.1rem; box-shadow: 0 12px 24px -10px rgba(92, 35, 56, 0.5); }}
     </style>
     """)
     st.markdown(css, unsafe_allow_html=True)
 
 def login_screen():
     login_css()
-    st.markdown('<div class="login-wrap"><div class="icon">🌸</div><h1>Nossas Finanças</h1><p>Bem-vinda, Imiris.</p></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="login-wrap"><div class="icon">🌸</div><h1>Nossas Finanças</h1>'
+        '<p>Entre com sua conta Google para acessar.</p></div>',
+        unsafe_allow_html=True,
+    )
+    _, col_btn, _ = st.columns([1, 2, 1])
+    with col_btn:
+        if st.button("Entrar com Google 💖", use_container_width=True):
+            st.login("google")
 
-    with st.form("login_form"):
-        pwd = st.text_input("Senha", type="password", key="login_pwd", placeholder="Digite sua senha")
-        if st.form_submit_button("Entrar 💖"):
-            if pwd == CREDENTIALS.get("Imiris"):
-                st.session_state.authenticated = True
-                st.session_state.username = "Imiris"
-                st.rerun()
-            else:
-                st.error("Senha incorreta.")
+def access_denied_screen(email: str):
+    login_css()
+    st.markdown(
+        '<div class="login-wrap"><div class="icon">🚫</div><h1>Acesso negado</h1>'
+        f'<p>A conta <strong>{email}</strong> não tem permissão para acessar este app.</p></div>',
+        unsafe_allow_html=True,
+    )
+    _, col_btn, _ = st.columns([1, 2, 1])
+    with col_btn:
+        if st.button("Sair", use_container_width=True):
+            st.logout()
 
-if "authenticated" not in st.session_state: st.session_state.authenticated = False
-if not st.session_state.authenticated: login_screen(); st.stop()
+if not st.user.is_logged_in:
+    login_screen()
+    st.stop()
+
+if st.user.email != ALLOWED_GOOGLE_EMAIL:
+    access_denied_screen(st.user.email)
+    st.stop()
+
+st.session_state.authenticated = True
+st.session_state.username = st.user.name or st.user.email
 
 
 # ============================================================================
@@ -516,7 +495,8 @@ with st.sidebar:
     """)
     st.markdown(sidebar_html, unsafe_allow_html=True)
     if st.button("Sair da Conta 👋", use_container_width=True, type="secondary"):
-        st.session_state.authenticated = False; st.rerun()
+        st.session_state.authenticated = False
+        st.logout()
 
 hero_html = textwrap.dedent("""\
 <div class="hero">

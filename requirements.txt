@@ -6,3 +6,4 @@ starlette<0.48
 openpyxl
 streamlit==1.61.1
 starlette>=1.4.1
+Authlib>=1.3.2
